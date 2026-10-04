@@ -285,16 +285,16 @@ CMD_DESCR_DEF(MEOW, "meow", NO_ARGUMENTS,
 }
 )
 
-#undef STOP_PROGRAMM()
+#undef STOP_PROGRAMM
 
-#undef DO_POP(variable)
-#undef DO_ARG_POP()
-#undef DO_PUSH(variable)
-#undef DO_ARG_PUSH()
-#undef INCREMENT_IP()
-#undef GET_USER_VALUE(user_input)
-#undef PRINT()
+#undef DO_POP
+#undef DO_ARG_POP
+#undef DO_PUSH
+#undef DO_ARG_PUSH
+#undef INCREMENT_IP
+#undef GET_USER_VALUE
+#undef PRINT
 
-#undef MAKE_ARITHMETICAL_OPERATION(OPERATION)
-#undef MAKE_UNAR_OPERATION(FUNC)
-#undef JUMP_CONDITION(CONDITION)
+#undef MAKE_ARITHMETICAL_OPERATION
+#undef MAKE_UNAR_OPERATION
+#undef JUMP_CONDITION
