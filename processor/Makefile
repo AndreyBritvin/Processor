@@ -26,11 +26,14 @@ CFLAGS = $(HEADERS_INCLUDE) -lm -D _DEBUG -ggdb3 -std=c++17 -O0 -Wall -Wextra -W
 
 all: proc.out
 
-proc.out: build/main.o build/my_processor.o ../build/my_stack.o ../build/my_stack_protection.o ../build/my_stack_print.o #build/my_log.o
-	@$(CC) $(CFLAGS) -o proc.out build/main.o build/my_processor.o ../build/my_stack.o ../build/my_stack_protection.o ../build/my_stack_print.o #build/my_log.o
+proc.out: build/main.o build/elf_loader.o build/my_processor.o ../build/my_stack.o ../build/my_stack_protection.o ../build/my_stack_print.o #build/my_log.o
+	@$(CC) $(CFLAGS) -o proc.out build/main.o build/my_processor.o  build/elf_loader.o ../build/my_stack.o ../build/my_stack_protection.o ../build/my_stack_print.o #build/my_log.o
 
 build/main.o: src/main.cpp
 	@$(CC) $(CFLAGS) -c src/main.cpp -o build/main.o
+
+build/elf_loader.o: src/elf_loader.cpp include/elf_loader.h
+	@$(CC) $(CFLAGS) -c src/elf_loader.cpp -o build/elf_loader.o
 
 ../build/my_stack.o: ../../Stack/src/my_stack.cpp ../../Stack/include/my_stack.h
 	@$(CC) $(CFLAGS) -c ../../Stack/src/my_stack.cpp -o ../build/my_stack.o
