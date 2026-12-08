@@ -1,72 +1,65 @@
 #ifndef MY_PROCESSOR_H_
 #define MY_PROCESSOR_H_
+
 #include <stdlib.h>
-#include <my_stack.h>
 #include <stdint.h>
 #include <assert.h>
-#include "commands_enum.h"
-#include "utils.h"
+#include <string.h>
+#include <vector>
+#include <string>
 
-static const char       SIGNATURE[] = "LychokBest";
-static const uint64_t      CODE_VER = 12;
+// ============================================================================
+// МАКРОСЫ ДЛЯ ДЕКОДИРОВАНИЯ RISC-V (RV32I)
+// ============================================================================
+#define RV_OPCODE(instr)  ((instr) & 0x7F)
+#define RV_RD(instr)      (((instr) >> 7) & 0x1F)
+#define RV_FUNCT3(instr)  (((instr) >> 12) & 0x7)
+#define RV_RS1(instr)     (((instr) >> 15) & 0x1F)
+#define RV_RS2(instr)     (((instr) >> 20) & 0x1F)
+#define RV_FUNCT7(instr)  (((instr) >> 25) & 0x7F)
 
-static const size_t   REGISTERS_COUNT = 16;
-static const uint64_t        CMD_MASK = 0b00011111;
-static const size_t   MAX_COMMAND_LEN = 128;
-static const size_t      MAX_RAM_SIZE = 21 * 21;
+// Immediate values with sign extension
+#define RV_IMM_I(instr)   ((int32_t)(instr) >> 20)
+#define RV_IMM_S(instr)   (((int32_t)((instr) & 0xFE000000) >> 20) | (((instr) >> 7) & 0x1F))
+#define RV_IMM_B(instr)   (((int32_t)((instr) & 0x80000000) >> 19) | ((instr) & 0x800) | (((instr) >> 20) & 0x7E0) | (((instr) >> 7) & 0x1E))
+#define RV_IMM_U(instr)   ((instr) & 0xFFFFF000)
+#define RV_IMM_J(instr)   (((int32_t)((instr) & 0x80000000) >> 11) | ((instr) & 0xFF000) | (((instr) >> 9) & 0x800) | (((instr) >> 20) & 0x7FE))
 
-static const size_t DEFAULT_RET_STACK_SIZE = 32;
-static const size_t DEFAULT_STACK_SIZE     = 32;
-
-typedef double proc_val_t;
-
-enum proc_errors
-{
-    // SUCCESS         = 0,
-    ERROR_SIGNATURE = 1,
-};
-
-enum proc_coommands_argument
-{
-    IMMEDIATE_VALUE = 0b001 << 5,
-    REGISTER_VALUE  = 0b010 << 5,
-    RAM_VALUE       = 0b100 << 5,
-};
-
-struct proc_code_t
-{
-    size_t         size;
-    proc_val_t     *arr;
-};
-
-// Упрощенная структура CPU для контекста
+// ============================================================================
+// СТРУКТУРА ПРОЦЕССОРА
+// ============================================================================
 struct CPU {
     static constexpr size_t NUM_REGISTERS = 32;
-    static constexpr size_t MEMORY_SIZE = 64 * 1024 * 1024; // 64 МБ
-    
+    static constexpr size_t MEMORY_SIZE   = 64 * 1024 * 1024; // 64 МБ
+
     uint32_t regs[NUM_REGISTERS];
     uint32_t pc;
     std::vector<uint8_t> mem;
+    
     bool is_halted;
     int exit_code;
+    uint64_t cycles;
 
-    CPU() : pc(0), is_halted(false), exit_code(0) {
+    CPU() : pc(0), is_halted(false), exit_code(0), cycles(0) {
         for (size_t i = 0; i < NUM_REGISTERS; ++i) regs[i] = 0;
         mem.resize(MEMORY_SIZE, 0);
     }
+
+    void reset() {
+        pc = 0;
+        is_halted = false;
+        exit_code = 0;
+        cycles = 0;
+        for (size_t i = 0; i < NUM_REGISTERS; ++i) regs[i] = 0;
+        std::fill(mem.begin(), mem.end(), 0);
+    }
 };
 
-err_code_t run_code(proc_code_t code);
-bool check_signature(char *signature, uint64_t version);
-
-err_code_t read_code(const char *input_filename, proc_code_t *code);
-err_code_t proc_ctor(proc_t *proc, proc_code_t code);
-err_code_t proc_dtor(proc_t *proc);
-err_code_t processor_dump(proc_t proc);
-
-err_code_t print_RAM(proc_t proc);
-err_code_t print_ret_val_stack(my_stack_t ret_val_stack);
-
-proc_val_t* get_arg(proc_t *proc);
+// ============================================================================
+// ФУНКЦИИ
+// ============================================================================
+bool load_elf(CPU& cpu, const std::string& filepath, int argc, char* argv[]);
+void run_code(CPU& cpu);
+void cpu_dump(const CPU& cpu);
 
 #endif // MY_PROCESSOR_H_

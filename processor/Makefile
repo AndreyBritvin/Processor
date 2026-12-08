@@ -58,6 +58,8 @@ clean:
 run: $(TARGET)
 	@./$(TARGET) ../riscv-interpreter-task/bin/rv32i/test_add
 
+run_sub: $(TARGET)
+	@./$(TARGET) ../riscv-interpreter-task/bin/rv32i/test_sub
 #@./$(TARGET) ../compiled/comp_test.txt
 
 run_reg: $(TARGET)

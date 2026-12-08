@@ -1,61 +1,43 @@
 #include <stdio.h>
 #include <string.h>
-#include "elf_loader.h"
-#include "my_stack.h"
 #include "my_processor.h"
-#include <iostream>
 
-int main(const int argc, const char **argv)
-{
-    // proc_val_t proga_arr[20] = {PUSH, 30, PUSH, 70, DUMP, ADD, OUT, HLT};
-    // proc_code_t proga = {};
- 
-    // if (argc == 1)
-    // {
-    //     printf("You should use filename after programm call: %s exapmple_asm.txt", argv[0]);
-    // }
-
-    // if (read_code(argv[1], &proga) == OK)
-    // {
-    //     run_code(proga);
-    // }
-    // else
-    // {
-    //     printf("\nSomething got wrong in reading code... Errno = %s\n", strerror(errno));
-    // }
-
-    std::cout << "Begining my RISC-V interpretator" << std::endl;
-
+int main(const int argc, const char **argv) {
+    printf("=== RISC-V Interpreter Started ===\n");
+    
     if (argc < 2) {
-        std::cerr << "Usage: " << argv[0] << " <program.elf> [args...]\n";
+        printf("Usage: %s <program.elf> [args...]\n", argv[0]);
         return 1;
     }
 
     CPU cpu;
     const char* elf_path = argv[1];
     
-    // Передаем аргументы, начиная с argv[1], так как argv[0] - это имя нашего интерпретатора.
-    // Но для гостевой программы её argv[0] должен быть именем ELF-файла.
-    // Поэтому мы сдвигаем массив: новый argc = argc - 1, новый argv = argv + 1
+    // Prepare arguments for the guest program
     int guest_argc = argc - 1;
     const char** guest_argv = argv + 1;
 
-    // Заменяем guest_argv[0] на имя ELF-файла для корректной работы гостевой программы
-    guest_argv[0] = const_cast<char*>(elf_path);
+    // Make the guest program think its argv[0] is the ELF file name
+    char** mutable_guest_argv = const_cast<char**>(guest_argv);
+    mutable_guest_argv[0] = const_cast<char*>(elf_path);
 
-    std::cout << "Loading ELF: " << elf_path << "...\n";
-    
-    if (!load_elf(cpu, elf_path, guest_argc, (char**) guest_argv)) {
-        std::cerr << "Failed to load ELF file.\n";
+    printf("Loading ELF: %s...\n", elf_path);
+    if (!load_elf(cpu, elf_path, guest_argc, mutable_guest_argv)) {
+        printf("Failed to load ELF file.\n");
         return 1;
     }
 
-    std::cout << "ELF loaded successfully. Entry point: 0x" << std::hex << cpu.pc << std::dec << "\n";
-    std::cout << "Starting execution...\n";
+    printf("ELF loaded successfully.\n");
+    printf("Entry point (PC): 0x%08X\n", cpu.pc);
+    printf("Stack pointer (SP): 0x%08X\n", cpu.regs[2]);
+    printf("Starting execution...\n\n");
 
-    // Здесь будет вызов вашего цикла интерпретации:
-    // cpu.run();
+    // RUN
+    run_code(cpu);
 
-    std::cout << "Execution finished. Exit code: " << cpu.exit_code << "\n";
+    printf("\n=== Execution Finished ===\n");
+    printf("Exit code: %d\n", cpu.exit_code);
+    printf("Total cycles: %lu\n", (unsigned long)cpu.cycles);
+    
     return cpu.exit_code;
 }

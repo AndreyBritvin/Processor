@@ -1,233 +1,80 @@
 #include "my_processor.h"
-// #include "my_settings.h"
-#include "my_stack.h"
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
-#include "utils.h"
-#include <math.h>
 
-static FILE *LOG_FILE = fopen("my_log.log", "w");
-
-bool check_signature(char *signature, uint64_t version)
-{
-    assert(signature);
-
-    return (strcmp(signature, SIGNATURE) == 0) && (version == CODE_VER);
+// ============================================================================
+// ОТЛАДОЧНЫЙ ДАМП СОСТОЯНИЯ CPU
+// ============================================================================
+void cpu_dump(const CPU& cpu) {
+    printf("\n========== CPU DUMP ==========\n");
+    printf("PC     : 0x%08X\n", cpu.pc);
+    printf("Cycles : %lu\n", (unsigned long)cpu.cycles);
+    printf("Halted : %s\n", cpu.is_halted ? "YES" : "NO");
+    printf("----------------------------\n");
+    
+    // Печать регистров по 4 в строку для компактности
+    for (int i = 0; i < 32; i += 4) {
+        printf("x%-2d: 0x%08X  x%-2d: 0x%08X  x%-2d: 0x%08X  x%-2d: 0x%08X\n",
+            i,   cpu.regs[i],
+            i + 1, cpu.regs[i + 1],
+            i + 2, cpu.regs[i + 2],
+            i + 3, cpu.regs[i + 3]);
+    }
+    
+    printf("----------------------------\n");
+    // Дамп верхушки стека (адрес в x2)
+    uint32_t sp = cpu.regs[2];
+    printf("SP (x2): 0x%08X\n", sp);
+    if (sp < CPU::MEMORY_SIZE) {
+        printf("Mem[SP]: 0x%08X\n", *(uint32_t*)&cpu.mem[sp]);
+        printf("Mem[SP+4]: 0x%08X\n", *(uint32_t*)&cpu.mem[sp + 4]);
+    }
+    printf("==============================\n\n");
 }
 
-err_code_t read_code(const char *input_filename, proc_code_t *code)
-{
-    assert(input_filename);
-    assert(code);
-    // FILE *input_file = fopen(input_filename, "r");
-    SAFE_OPEN_FILE(input_file, input_filename, "r");
-
-    fscanf(input_file, "%lu", &code->size);
-
-    char signature[sizeof(SIGNATURE)] = {};
-    uint64_t version = 0;
-
-    fscanf(input_file, "%s",  signature);
-    fscanf(input_file, "%lu", &version );
-
-    if (!check_signature(signature, version))
-    {
-        printf("Please recompile code\n");
-        return ERROR_SIGNATURE;
-    }
-
-    code->arr = (proc_val_t *) calloc(code->size, sizeof(proc_val_t));
-
-    if (code->arr == NULL)
-    {
-        return ERROR_ALLOC;
-    }
-
-    proc_val_t command = 0;
-    size_t instr_ptr = 0;
-
-    while (fscanf(input_file, "%lf", &command) != EOF)
-    {
-        code->arr[instr_ptr++] = command;
-    }
-
-    fclose(input_file);
-
-    return OK;
-}
-
-err_code_t run_code(proc_code_t code)
-{
-    proc_t proc = {};
-    proc_ctor(&proc, code);
-
+// ============================================================================
+// ОСНОВНОЙ ЦИКЛ ИНТЕРПРЕТАЦИИ
+// ============================================================================
+void run_code(CPU& cpu) {
     bool is_valid_code = true;
 
-    while (is_valid_code)
-    {
-        switch ((uint64_t) proc.code.arr[proc.instr_ptr] & CMD_MASK)
-        {
-            #define CMD_DESCR_DEF(ENUM_NAME, STR_NAME, ARG_TYPE, ...) \
-            case ENUM_NAME:                                           \
-            {                                                         \
-                __VA_ARGS__                                           \
-                break;                                                \
-            }
-            #include "../command_descriptions.cpp"
-
-            default:
-                processor_dump(proc);
-                printf("Invalid instruction #%lu\n", (uint64_t) code.arr[proc.instr_ptr]);
-                is_valid_code = false;
-                break;
-            #undef CMD_DESCR_DEF
+    while (!cpu.is_halted && is_valid_code) {
+        uint32_t instr = 0;
+        if (cpu.pc + 3 >= CPU::MEMORY_SIZE) {
+            printf("Error: PC out of bounds (0x%08X)\n", cpu.pc);
+            is_valid_code = false;
+            break;
         }
-    }
+        memcpy(&instr, &cpu.mem[cpu.pc], 4);
 
-    proc_dtor(&proc);
+        uint32_t opcode = RV_OPCODE(instr);
+        uint32_t rd     = RV_RD(instr);
+        uint32_t rs1    = RV_RS1(instr);
+        uint32_t rs2    = RV_RS2(instr);
+        uint32_t funct3 = RV_FUNCT3(instr);
+        uint32_t funct7 = RV_FUNCT7(instr);
 
-    return OK;
-}
+        bool executed = false;
+        // Execute the instruction using the macro definitions from command_descriptions.cpp
+        #include "../command_descriptions.cpp"
 
-err_code_t proc_ctor(proc_t *proc, proc_code_t code)
-{
-    assert(proc);
-
-    proc->code = code;
-    proc->instr_ptr = 0;
-
-    proc->stack = {};
-    INIT_STACK(proc->stack);
-    proc_val_t stack_poison_value = (proc_val_t) STACK_POISON_VALUE;
-    stack_ctor(&proc->stack, DEFAULT_STACK_SIZE, sizeof(proc_val_t), print_doubles, &stack_poison_value);
-
-    proc->ret_val_stack = {};
-    INIT_STACK(proc->ret_val_stack);
-    size_t stack_poison_value_ip = (size_t) STACK_POISON_VALUE;
-    stack_ctor(&proc->ret_val_stack, DEFAULT_RET_STACK_SIZE, sizeof(size_t), print_longs, &stack_poison_value_ip);
-
-    return OK;
-}
-
-err_code_t proc_dtor(proc_t *proc)
-{
-    assert(proc);
-
-    stack_dtor(&proc->stack);
-    stack_dtor(&proc->ret_val_stack);
-    free(proc->code.arr);
-
-    return OK;
-}
-
-err_code_t processor_dump(proc_t proc)
-{
-    printf("Code index: ");
-    for (size_t instr_index = 0; instr_index < proc.code.size; instr_index++)
-    {
-        printf("%02lX ", instr_index);
-    }
-
-    printf("\nCode cmmnd: ");
-    for (size_t instr_index = 0; instr_index < proc.code.size; instr_index++)
-    {
-        printf("%02llX ", (unsigned long long) proc.code.arr[instr_index]);
-    }
-
-    printf("\nWe`re here:");
-    for (size_t instr_index = 0; instr_index < proc.instr_ptr; instr_index++)
-    {
-        printf("   ");
-    }
-    printf("  ^ ip = %lu\n", proc.instr_ptr);
-
-    printf("\nStack dump: ");
-    for (size_t stack_index = 0;  stack_index < proc.stack.size; stack_index++)
-    {
-        printf("%lg ", ((proc_val_t *)proc.stack.data)[stack_index]);
-    }
-
-    printf("\nRegisters dump: ");
-    for (size_t reg_index = 0; reg_index < REGISTERS_COUNT; reg_index++)
-    {
-        printf("%cx ", (char) reg_index + 'a');
-    }
-
-    printf("\n                ");
-    for (size_t reg_index = 0; reg_index < REGISTERS_COUNT; reg_index++)
-    {
-        printf("%02lX ", (uint64_t) proc.registers_arr[reg_index]);
-    }
-
-    printf("\n");
-    print_ret_val_stack(proc.ret_val_stack);
-
-    printf("\nRAM dump: ");
-    for (size_t ram_index = 0;  ram_index < MAX_RAM_SIZE; ram_index++)
-    {
-        printf("%lg ", proc.ram[ram_index]);
-    }
-    printf("\n");
-
-    return OK;
-}
-
-err_code_t print_RAM(proc_t proc)
-{
-    size_t length = sqrt(MAX_RAM_SIZE);
-    size_t height = sqrt(MAX_RAM_SIZE);
-
-    for (size_t line = 0; line < height; line++)
-    {
-        for (size_t row = 0; row < length; row++)
-        {
-            if ((uint64_t) proc.ram[line * length + row] == 0)
-            {
-                printf("-");
-            }
-            else
-            {
-                printf("*");
-            }
+        if (!executed) {
+            printf("\n[ERROR] Unknown instruction 0x%08X at PC 0x%08X. Halting.\n", instr, cpu.pc);
+            is_valid_code = false;
+        } 
+        else {
+            // Update PC. In branches-macros already we are making "-4", so here "+4" gives totally "+0" and only jump address is left
+            cpu.pc += 4;
+            cpu.regs[0] = 0;
+            cpu.cycles++;
         }
-
-        printf("\n");
+        
+        // if (cpu.cycles % 1000 == 0) cpu_dump(cpu);
     }
 
-    return OK;
-}
-
-proc_val_t* get_arg(proc_t *proc)
-{
-    assert(proc);
-
-    proc_val_t  buffer   = 0;
-    proc_val_t* ret_val  = 0;
-    uint64_t    arg_type = (uint64_t) proc->code.arr[proc->instr_ptr++] & (~CMD_MASK);
-
-    if (arg_type & REGISTER_VALUE ) {ret_val = &(proc->registers_arr[(uint64_t) proc->code.arr[proc->instr_ptr++]]);
-                                     buffer  = *ret_val; }
-    if (arg_type & IMMEDIATE_VALUE) {buffer +=  proc->code.arr[proc->instr_ptr++] ;
-                                     ret_val = &buffer;}
-
-    if (arg_type & RAM_VALUE)
-    {
-        ret_val = &(proc->ram[(uint64_t) buffer]);
+    if (!is_valid_code) {
+        cpu_dump(cpu);
+        // printf("Fatal error: Invalid instruction 0x%08X at PC 0x%08X\n", 
+        //         *(uint32_t*)&cpu.mem[cpu.pc], cpu.pc);
     }
-    // printf("Argtype = %d, ret_val = %p, ram_begin = %p\n", arg_type, ret_val, &proc->ram);
-
-    return ret_val;
-}
-
-err_code_t print_ret_val_stack(my_stack_t ret_val_stack)
-{
-    printf("Printing ret val stack: ");
-    for (size_t stack_index = 0; stack_index < ret_val_stack.size; stack_index++)
-    {
-        printf("%lg ", ((proc_val_t *)ret_val_stack.data)[stack_index]);
-    }
-    printf("\n");
-
-    return OK;
 }

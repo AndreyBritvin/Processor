@@ -1,300 +1,97 @@
-#define STOP_PROGRAMM() do{is_valid_code = false;} while(0)
 
-#define DO_POP(variable)                                \
-    proc_val_t variable = 0;                            \
-    stack_pop(&proc.stack, &variable);                  \
+#define DONTCARE 0xFF
+#define RV_INSTR_DEF(NAME, OPCODE, FUNCT3, FUNCT7, ACTION) \
+    if (!executed && opcode == (OPCODE) && \
+        ((FUNCT3) == DONTCARE || funct3 == (FUNCT3)) && \
+        ((FUNCT7) == DONTCARE || funct7 == (FUNCT7))) { \
+        ACTION; \
+        executed = true; \
+    }
 
-#define DO_ARG_POP()                                    \
-    DO_POP(pop_val)                                     \
-    proc_val_t* addr_to_change = get_arg(&proc);        \
-    *addr_to_change = pop_val;                          \
+// --- R-Type (Register) ---
+// Здесь funct7 важен, поэтому оставляем 0x00 или 0x20
+RV_INSTR_DEF(ADD,  0x33, 0x0, 0x00, cpu.regs[rd] = cpu.regs[rs1] + cpu.regs[rs2])
+RV_INSTR_DEF(SUB,  0x33, 0x0, 0x20, cpu.regs[rd] = cpu.regs[rs1] - cpu.regs[rs2])
+RV_INSTR_DEF(XOR,  0x33, 0x4, 0x00, cpu.regs[rd] = cpu.regs[rs1] ^ cpu.regs[rs2])
+RV_INSTR_DEF(OR,   0x33, 0x6, 0x00, cpu.regs[rd] = cpu.regs[rs1] | cpu.regs[rs2])
+RV_INSTR_DEF(AND,  0x33, 0x7, 0x00, cpu.regs[rd] = cpu.regs[rs1] & cpu.regs[rs2])
+RV_INSTR_DEF(SLT,  0x33, 0x2, 0x00, cpu.regs[rd] = (int32_t)cpu.regs[rs1] < (int32_t)cpu.regs[rs2] ? 1 : 0)
+RV_INSTR_DEF(SLTU, 0x33, 0x3, 0x00, cpu.regs[rd] = cpu.regs[rs1] < cpu.regs[rs2] ? 1 : 0)
+RV_INSTR_DEF(SLL,  0x33, 0x1, 0x00, cpu.regs[rd] = cpu.regs[rs1] << (cpu.regs[rs2] & 0x1F))
+RV_INSTR_DEF(SRL,  0x33, 0x5, 0x00, cpu.regs[rd] = cpu.regs[rs1] >> (cpu.regs[rs2] & 0x1F))
+RV_INSTR_DEF(SRA,  0x33, 0x5, 0x20, cpu.regs[rd] = (int32_t)cpu.regs[rs1] >> (cpu.regs[rs2] & 0x1F))
 
-#define DO_PUSH(variable)                               \
-    stack_push(&proc.stack, &variable);                 \
+// --- I-Type (Immediate) ---
+// ВНИМАНИЕ: Для большинства I-type инструкций верхние биты - это часть immediate, 
+// поэтому funct7 должен быть DONTCARE (игнорировать проверку)
+RV_INSTR_DEF(ADDI,  0x13, 0x0, DONTCARE, cpu.regs[rd] = cpu.regs[rs1] + RV_IMM_I(instr))
+RV_INSTR_DEF(XORI,  0x13, 0x4, DONTCARE, cpu.regs[rd] = cpu.regs[rs1] ^ RV_IMM_I(instr))
+RV_INSTR_DEF(ORI,   0x13, 0x6, DONTCARE, cpu.regs[rd] = cpu.regs[rs1] | RV_IMM_I(instr))
+RV_INSTR_DEF(ANDI,  0x13, 0x7, DONTCARE, cpu.regs[rd] = cpu.regs[rs1] & RV_IMM_I(instr))
+RV_INSTR_DEF(SLTI,  0x13, 0x2, DONTCARE, cpu.regs[rd] = (int32_t)cpu.regs[rs1] < RV_IMM_I(instr) ? 1 : 0)
+RV_INSTR_DEF(SLTIU, 0x13, 0x3, DONTCARE, cpu.regs[rd] = cpu.regs[rs1] < (uint32_t)RV_IMM_I(instr) ? 1 : 0)
+// Для сдвигов верхние биты фиксированы, поэтому оставляем 0x00 или 0x20
+RV_INSTR_DEF(SLLI,  0x13, 0x1, 0x00, cpu.regs[rd] = cpu.regs[rs1] << (instr >> 20 & 0x1F))
+RV_INSTR_DEF(SRLI,  0x13, 0x5, 0x00, cpu.regs[rd] = cpu.regs[rs1] >> (instr >> 20 & 0x1F))
+RV_INSTR_DEF(SRAI,  0x13, 0x5, 0x20, cpu.regs[rd] = (int32_t)cpu.regs[rs1] >> (instr >> 20 & 0x1F))
 
-#define DO_ARG_PUSH()                                   \
-    proc_val_t to_push = *get_arg(&proc);               \
-    DO_PUSH(to_push);
+// --- Load / Store ---
+// Здесь тоже верхние биты - часть immediate, ставим DONTCARE
+RV_INSTR_DEF(LB,  0x03, 0x0, DONTCARE, cpu.regs[rd] = (int8_t)cpu.mem[cpu.regs[rs1] + RV_IMM_I(instr)])
+RV_INSTR_DEF(LH,  0x03, 0x1, DONTCARE, cpu.regs[rd] = (int16_t)*(int16_t*)&cpu.mem[cpu.regs[rs1] + RV_IMM_I(instr)])
+RV_INSTR_DEF(LW,  0x03, 0x2, DONTCARE, cpu.regs[rd] = *(uint32_t*)&cpu.mem[cpu.regs[rs1] + RV_IMM_I(instr)])
+RV_INSTR_DEF(LBU, 0x03, 0x4, DONTCARE, cpu.regs[rd] = cpu.mem[cpu.regs[rs1] + RV_IMM_I(instr)])
+RV_INSTR_DEF(LHU, 0x03, 0x5, DONTCARE, cpu.regs[rd] = *(uint16_t*)&cpu.mem[cpu.regs[rs1] + RV_IMM_I(instr)])
 
-#define INCREMENT_IP()                                  \
-    proc.instr_ptr += 1;
+RV_INSTR_DEF(SB, 0x23, 0x0, DONTCARE, cpu.mem[cpu.regs[rs1] + RV_IMM_S(instr)] = (uint8_t)cpu.regs[rs2])
+RV_INSTR_DEF(SH, 0x23, 0x1, DONTCARE, *(uint16_t*)&cpu.mem[cpu.regs[rs1] + RV_IMM_S(instr)] = (uint16_t)cpu.regs[rs2])
+RV_INSTR_DEF(SW, 0x23, 0x2, DONTCARE, *(uint32_t*)&cpu.mem[cpu.regs[rs1] + RV_IMM_S(instr)] = cpu.regs[rs2])
 
-#define GET_USER_VALUE(user_input)                      \
-    proc_val_t user_input = 0;                          \
-    printf("Enter a number: ");                         \
-    scanf("%lf", &user_input);                          \
+// --- Branch ---
+// У ветвлений funct7 всегда 0x00
+#define BRANCH_COND(COND) \
+    if ((int32_t)cpu.regs[rs1] COND (int32_t)cpu.regs[rs2]) { \
+        cpu.pc += RV_IMM_B(instr) - 4; \
+    }
 
-#define PRINT()                                         \
-{                                                       \
-    DO_POP(to_out);                                     \
-    printf("Processor out: %lg\n", to_out);             \
-    INCREMENT_IP();                                     \
-}
+RV_INSTR_DEF(BEQ,  0x63, 0x0, 0x00, BRANCH_COND(==))
+RV_INSTR_DEF(BNE,  0x63, 0x1, 0x00, BRANCH_COND(!=))
+RV_INSTR_DEF(BLT,  0x63, 0x4, 0x00, BRANCH_COND(<))
+RV_INSTR_DEF(BGE,  0x63, 0x5, 0x00, BRANCH_COND(>=))
+RV_INSTR_DEF(BLTU, 0x63, 0x6, 0x00, if (cpu.regs[rs1] < cpu.regs[rs2]) { cpu.pc += RV_IMM_B(instr) - 4; })
+RV_INSTR_DEF(BGEU, 0x63, 0x7, 0x00, if (cpu.regs[rs1] >= cpu.regs[rs2]) { cpu.pc += RV_IMM_B(instr) - 4; })
 
-#define MAKE_ARITHMETICAL_OPERATION(OPERATION)          \
-{                                                       \
-    DO_POP(second_mul);                                 \
-    DO_POP( first_mul);                                 \
-                                                        \
-    proc_val_t to_mul = first_mul OPERATION second_mul; \
-    DO_PUSH(to_mul)                                     \
-                                                        \
-    INCREMENT_IP();                                     \
-}
+// --- Upper Immediate & Jumps ---
+// U-type и J-type не имеют funct3/funct7 в привычном смысле, везде DONTCARE
+RV_INSTR_DEF(LUI,   0x37, DONTCARE, DONTCARE, cpu.regs[rd] = RV_IMM_U(instr))
+RV_INSTR_DEF(AUIPC, 0x17, DONTCARE, DONTCARE, cpu.regs[rd] = cpu.pc + RV_IMM_U(instr))
+RV_INSTR_DEF(JAL,   0x6F, DONTCARE, DONTCARE, cpu.regs[rd] = cpu.pc + 4; cpu.pc += RV_IMM_J(instr) - 4)
+RV_INSTR_DEF(JALR,  0x67, 0x0,  DONTCARE, uint32_t next_pc = cpu.pc + 4; cpu.regs[rd] = next_pc; cpu.pc = (cpu.regs[rs1] + RV_IMM_I(instr)) & ~1; cpu.pc -= 4)
 
-#define MAKE_UNAR_OPERATION(FUNC)                       \
-{                                                       \
-    DO_POP(stack_value);                                \
-    stack_value = FUNC(stack_value);                    \
-    DO_PUSH(stack_value);                               \
-                                                        \
-    INCREMENT_IP();                                     \
-}
-
-#define JUMP_CONDITION(CONDITION)                                      \
-{                                                                      \
-    DO_POP(second_val);                                                \
-    DO_POP( first_val);                                                \
-                                                                       \
-    if (first_val CONDITION second_val)                                \
-    {                                                                  \
-        proc.instr_ptr = (uint64_t) proc.code.arr[proc.instr_ptr + 1]; \
-    }                                                                  \
-    else                                                               \
-    {                                                                  \
-        proc.instr_ptr += 2;                                           \
-    }                                                                  \
-}
-
-//TODO: MAKE DSL define for funcs push, pop etc
-//////////////////////////////////////////////
-
-CMD_DESCR_DEF(HLT, "hlt", NO_ARGUMENTS,
-{
-    STOP_PROGRAMM();
-}
+// --- System ---
+RV_INSTR_DEF(ECALL, 0x73, 0x0, 0x00,
+    if (cpu.regs[17] == 93) { // SYS_exit
+        cpu.exit_code = cpu.regs[10];
+        cpu.is_halted = true;
+    } else if (cpu.regs[17] == 64) { // SYS_write
+        uint32_t fd = cpu.regs[10];
+        uint32_t buf = cpu.regs[11];
+        uint32_t count = cpu.regs[12];
+        if (fd == 1 || fd == 2) {
+            fwrite(&cpu.mem[buf], 1, count, fd == 1 ? stdout : stderr);
+        }
+        cpu.regs[10] = count;
+    } else {
+        printf("\n[WARNING] Unknown syscall a7=%u at PC 0x%08X. Halting.\n", cpu.regs[17], cpu.pc);
+        cpu.is_halted = true;
+    }
 )
 
-//////////////////////////////////////////////
-
-CMD_DESCR_DEF(PUSH, "push", REG_IMM_ARG,
-{
-    DO_ARG_PUSH();
-}
+RV_INSTR_DEF(EBREAK, 0x73, 0x0, 0x01,
+    printf("\n[EBREAK] Hit at PC: 0x%08X. Halting.\n", cpu.pc);
+    cpu.is_halted = true;
 )
 
-/////////////////////////////////////////////
-
-CMD_DESCR_DEF(ADD, "add", NO_ARGUMENTS,
-{
-    MAKE_ARITHMETICAL_OPERATION(+);
-}
-)
-
-///////////////////////////////////////////////
-
-CMD_DESCR_DEF(OUT, "out", NO_ARGUMENTS,
-{
-    PRINT();
-}
-)
-
-///////////////////////////////////////////////
-
-CMD_DESCR_DEF(DUMP, "dump", NO_ARGUMENTS,
-{
-    processor_dump(proc);
-    INCREMENT_IP();
-}
-)
-
-///////////////////////////////////////////////
-
-CMD_DESCR_DEF(POP, "pop", REG_IMM_ARG,
-{
-    DO_ARG_POP();
-}
-)
-
-//////////////////////////////////////////////
-
-CMD_DESCR_DEF(SUB, "sub", NO_ARGUMENTS,
-{
-    MAKE_ARITHMETICAL_OPERATION(-);
-}
-)
-
-//////////////////////////////////////////////
-
-CMD_DESCR_DEF(MUL, "mul", NO_ARGUMENTS,
-{
-    MAKE_ARITHMETICAL_OPERATION(*);
-}
-)
-
-//////////////////////////////////////////////
-
-CMD_DESCR_DEF(DIV, "div", NO_ARGUMENTS,
-{
-    MAKE_ARITHMETICAL_OPERATION(/);
-}
-)
-
-////////////////////////////////////////////
-
-CMD_DESCR_DEF(IN, "in", NO_ARGUMENTS,
-{
-    GET_USER_VALUE(user_input);
-    DO_PUSH(user_input)
-    INCREMENT_IP();
-}
-)
-
-///////////////////////////////////////////
-
-CMD_DESCR_DEF(SIN, "sin", NO_ARGUMENTS,
-{
-    MAKE_UNAR_OPERATION(sin);
-}
-)
-
-///////////////////////////////////////////
-
-CMD_DESCR_DEF(COS, "cos", NO_ARGUMENTS,
-{
-   MAKE_UNAR_OPERATION(cos);
-}
-)
-
-//////////////////////////////////////////
-
-CMD_DESCR_DEF(SQRT, "sqrt", NO_ARGUMENTS,
-{
-    MAKE_UNAR_OPERATION(sqrt);
-}
-)
-
-/////////////////////////////////////////////
-
-CMD_DESCR_DEF(JMP, "jump", LABEL_ARG,
-{
-    proc.instr_ptr = (uint64_t) proc.code.arr[proc.instr_ptr + 1];
-}
-)
-
-///////////////////////////////////////////////////////
-
-CMD_DESCR_DEF(JA, "ja", LABEL_ARG,
-{
-    JUMP_CONDITION(>);
-}
-)
-
-///////////////////////////////////////////////////////
-
-CMD_DESCR_DEF(JAE, "jae", LABEL_ARG,
-{
-    JUMP_CONDITION(>=);
-}
-)
-
-///////////////////////////////////////////////////////
-
-CMD_DESCR_DEF(JB, "jb", LABEL_ARG,
-{
-    JUMP_CONDITION(<);
-}
-)
-
-///////////////////////////////////////////////////////
-
-CMD_DESCR_DEF(JBE, "jbe", LABEL_ARG,
-{
-    JUMP_CONDITION(<=);
-}
-)
-
-///////////////////////////////////////////////////////
-
-CMD_DESCR_DEF(JE, "je", LABEL_ARG,
-{
-    JUMP_CONDITION(==);
-}
-)
-
-///////////////////////////////////////////////////////
-
-CMD_DESCR_DEF(JNE, "jne", LABEL_ARG,
-{
-    JUMP_CONDITION(!=);
-}
-)
-
-/////////////////////////////////////////////////////////////
-
-CMD_DESCR_DEF(GPU, "gpu", NO_ARGUMENTS,
-{
-    print_RAM(proc);
-    proc.instr_ptr += 1;
-}
-)
-
-
-///////////////////////////////////////////////////////////////
-
-CMD_DESCR_DEF(CALL, "call", LABEL_ARG,
-{
-    // proc_val_t ip_proc_val = (proc_val_t)proc.instr_ptr;
-    // print_ret_val_stack(proc.ret_val_stack);
-    stack_push(&proc.ret_val_stack, &proc.instr_ptr);
-    proc.instr_ptr = (uint64_t) proc.code.arr[proc.instr_ptr + 1];
-}
-)
-
-////////////////////////////////////////////////////////////
-
-CMD_DESCR_DEF(RET, "ret", NO_ARGUMENTS,
-{
-    stack_pop(&proc.ret_val_stack, &proc.instr_ptr);
-    // print_ret_val_stack(proc.ret_val_stack);
-    proc.instr_ptr += 2;
-}
-)
-
-///////////////////////////////////////////////////////////
-
-CMD_DESCR_DEF(FLOOR, "flr", NO_ARGUMENTS,
-{
-    MAKE_UNAR_OPERATION(floor);
-}
-)
-
-///////////////////////////////////////////////////////////
-
-CMD_DESCR_DEF(GULAG, "glg", NO_ARGUMENTS,
-{
-    DO_POP(to_pop);
-}
-)
-
-///////////////////////////////////////////////////////////
-
-CMD_DESCR_DEF(MEOW, "meow", NO_ARGUMENTS,
-{
-    printf("Meow (at addr == %lu)\n", proc.instr_ptr++);
-}
-)
-
-#undef STOP_PROGRAMM
-
-#undef DO_POP
-#undef DO_ARG_POP
-#undef DO_PUSH
-#undef DO_ARG_PUSH
-#undef INCREMENT_IP
-#undef GET_USER_VALUE
-#undef PRINT
-
-#undef MAKE_ARITHMETICAL_OPERATION
-#undef MAKE_UNAR_OPERATION
-#undef JUMP_CONDITION
+#undef DONTCARE
+#undef RV_INSTR_DEF
+#undef BRANCH_COND
