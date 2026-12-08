@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
-
+#include "my_processor.h"
 // Явное определение структур ELF32, чтобы избежать проблем с выравниванием на хост-системе
 struct Elf32_Ehdr {
     uint8_t  e_ident[16];
@@ -33,22 +33,6 @@ struct Elf32_Phdr {
     uint32_t p_align;
 };
 
-// Упрощенная структура CPU для контекста
-struct CPU {
-    static constexpr size_t NUM_REGISTERS = 32;
-    static constexpr size_t MEMORY_SIZE = 64 * 1024 * 1024; // 64 МБ
-    
-    uint32_t regs[NUM_REGISTERS];
-    uint32_t pc;
-    std::vector<uint8_t> mem;
-    bool is_halted;
-    int exit_code;
-
-    CPU() : pc(0), is_halted(false), exit_code(0) {
-        for (size_t i = 0; i < NUM_REGISTERS; ++i) regs[i] = 0;
-        mem.resize(MEMORY_SIZE, 0);
-    }
-};
 
 /**
  * @brief Загружает ELF-файл в память CPU и инициализирует состояние.

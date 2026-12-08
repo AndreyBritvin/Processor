@@ -39,14 +39,21 @@ struct proc_code_t
     proc_val_t     *arr;
 };
 
-struct proc_t
-{
-    size_t                            instr_ptr;
-    proc_code_t                            code;
-    proc_val_t   registers_arr[REGISTERS_COUNT];
-    my_stack_t                            stack;
-    my_stack_t                    ret_val_stack;
-    proc_val_t                ram[MAX_RAM_SIZE];
+// Упрощенная структура CPU для контекста
+struct CPU {
+    static constexpr size_t NUM_REGISTERS = 32;
+    static constexpr size_t MEMORY_SIZE = 64 * 1024 * 1024; // 64 МБ
+    
+    uint32_t regs[NUM_REGISTERS];
+    uint32_t pc;
+    std::vector<uint8_t> mem;
+    bool is_halted;
+    int exit_code;
+
+    CPU() : pc(0), is_halted(false), exit_code(0) {
+        for (size_t i = 0; i < NUM_REGISTERS; ++i) regs[i] = 0;
+        mem.resize(MEMORY_SIZE, 0);
+    }
 };
 
 err_code_t run_code(proc_code_t code);
