@@ -22,6 +22,12 @@
 #define RV_IMM_I(instr)   ((int32_t)(instr) >> 20)
 #define RV_IMM_S(instr)   (((int32_t)((instr) & 0xFE000000) >> 20) | (((instr) >> 7) & 0x1F))
 #define RV_IMM_B(instr)   (((int32_t)((instr) & 0x80000000) >> 19) | ((instr) & 0x800) | (((instr) >> 20) & 0x7E0) | (((instr) >> 7) & 0x1E))
+#define RV_IMM_B(instr)   ( \
+    (((int32_t)(instr) >> 31) << 12) | \
+    (((instr) >> 20) & 0x7E0) | \
+    (((instr) >> 7) & 0x1E) | \
+    (((instr) << 4) & 0x800) \
+)
 #define RV_IMM_U(instr)   ((instr) & 0xFFFFF000)
 #define RV_IMM_J(instr)   (((int32_t)((instr) & 0x80000000) >> 11) | ((instr) & 0xFF000) | (((instr) >> 9) & 0x800) | (((instr) >> 20) & 0x7FE))
 
