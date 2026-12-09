@@ -23,74 +23,7 @@ test: build
 
 # Целевой запуск тестов
 run_tests:
-	@echo ""
-	@echo "----------------------------------------"
-	@echo "Running RV32I tests..."
-	@echo "----------------------------------------"
-	@for test in riscv-interpreter-task/bin/rv32i/*; do \
-		if [ -f "$$test" ] && [ -x "$$test" ]; then \
-			echo "Running: $$test"; \
-			./processor/proc.out "$$test" || exit 1; \
-			echo ""; \
-		fi \
-	done
-	@echo ""
-	@echo "----------------------------------------"
-	@echo "Running RV32IM tests..."
-	@echo "----------------------------------------"
-	@for test in riscv-interpreter-task/bin/rv32im/*; do \
-		if [ -f "$$test" ] && [ -x "$$test" ]; then \
-			echo "Running: $$test"; \
-			./processor/proc.out "$$test" || exit 1; \
-			echo ""; \
-		fi \
-	done
-	@echo ""
-	@echo "----------------------------------------"
-	@echo "Running ALGO tests..."
-	@echo "----------------------------------------"
-	@for test in riscv-interpreter-task/bin/algo/*; do \
-		if [ -f "$$test" ] && [ -x "$$test" ]; then \
-			echo "Running: $$test"; \
-			./processor/proc.out "$$test" || exit 1; \
-			echo ""; \
-		fi \
-	done
-	@echo ""
-	@echo "----------------------------------------"
-	@echo "Running ECHO tests..."
-	@echo "----------------------------------------"
-	@for test in riscv-interpreter-task/bin/echo/*; do \
-		if [ -f "$$test" ] && [ -x "$$test" ]; then \
-			echo "Running: $$test"; \
-			./processor/proc.out "$$test" || exit 1; \
-			echo ""; \
-		fi \
-	done
-	@echo ""
-	@echo "----------------------------------------"
-	@echo "Running EXIT_CODE_ARGV tests..."
-	@echo "----------------------------------------"
-	@for test in riscv-interpreter-task/bin/exit_code_argv/*; do \
-		if [ -f "$$test" ] && [ -x "$$test" ]; then \
-			echo "Running: $$test"; \
-			./processor/proc.out "$$test" || exit 1; \
-			echo ""; \
-		fi \
-	done
-	@echo ""
-	@echo "----------------------------------------"
-	@echo "Running RECURSIVE tests..."
-	@echo "----------------------------------------"
-	@for test in riscv-interpreter-task/bin/rec/*; do \
-		if [ -f "$$test" ] && [ -x "$$test" ]; then \
-			echo "Running: $$test"; \
-			./processor/proc.out "$$test" || exit 1; \
-			echo ""; \
-		fi \
-	done
-	@echo ""
-	@echo "=== All Tests Passed ==="
+	make -C riscv-interpreter-task test
 
 # Очистка
 clean:
