@@ -33,6 +33,7 @@ struct CPU {
     static constexpr size_t MEMORY_SIZE   = 64 * 1024 * 1024; // 64 МБ
 
     uint32_t regs[NUM_REGISTERS];
+    uint32_t fregs[NUM_REGISTERS];
     uint32_t pc;
     std::vector<uint8_t> mem;
     
@@ -41,7 +42,10 @@ struct CPU {
     uint64_t cycles;
 
     CPU() : pc(0), is_halted(false), exit_code(0), cycles(0) {
-        for (size_t i = 0; i < NUM_REGISTERS; ++i) regs[i] = 0;
+        for (size_t i = 0; i < NUM_REGISTERS; ++i) {
+            regs[i]  = 0;
+            fregs[i] = 0;
+        }
         mem.resize(MEMORY_SIZE, 0);
     }
 
@@ -50,7 +54,10 @@ struct CPU {
         is_halted = false;
         exit_code = 0;
         cycles = 0;
-        for (size_t i = 0; i < NUM_REGISTERS; ++i) regs[i] = 0;
+        for (size_t i = 0; i < NUM_REGISTERS; ++i) {
+            regs[i]  = 0;
+            fregs[i] = 0;
+        }
         std::fill(mem.begin(), mem.end(), 0);
     }
 };
