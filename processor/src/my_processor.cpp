@@ -40,7 +40,7 @@ void run_code(CPU& cpu) {
 
     while (!cpu.is_halted && is_valid_code) {
         uint32_t instr = 0;
-        if (cpu.pc + 3 >= CPU::MEMORY_SIZE) {
+        if ((uint64_t) cpu.pc + 10 >= CPU::MEMORY_SIZE) {
             printf("Error: PC out of bounds (0x%08X)\n", cpu.pc);
             is_valid_code = false;
             break;

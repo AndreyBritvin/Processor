@@ -1,9 +1,9 @@
 # === Конфигурация компилятора ===
 CXX := g++
 CXXFLAGS := -std=c++17 -g3 -O0 -Wall -Wextra -Wpedantic
-#SANITIZE_FLAGS := -fsanitize=address,undefined -fno-omit-frame-pointer
+# SANITIZE_FLAGS := -fsanitize=undefined -fno-omit-frame-pointer 
 # CXXFLAGS += $(SANITIZE_FLAGS)
-CXXFLAGS := -std=c++17 -g3 -O2 -Wall -Wextra -Wpedantic
+# CXXFLAGS := -std=c++17 -g3 -O2 -Wall -Wextra -Wpedantic
 
 
 # === Пути и заголовки ===

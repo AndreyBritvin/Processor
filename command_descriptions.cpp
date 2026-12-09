@@ -79,7 +79,7 @@ RV_INSTR_DEF(JALR,  0x67, 0x0,  DONTCARE, uint32_t next_pc = cpu.pc + 4; cpu.reg
 // ============================================================================
 // RV32M - Integer Multiplication/Division
 // ============================================================================
-RV_INSTR_DEF(MUL,    0x33, 0x0, 0x01, cpu.regs[rd] = (int32_t)cpu.regs[rs1] * (int32_t)cpu.regs[rs2])
+RV_INSTR_DEF(MUL,    0x33, 0x0, 0x01, cpu.regs[rd] = (uint32_t)cpu.regs[rs1] * (uint32_t)cpu.regs[rs2])
 RV_INSTR_DEF(MULH,   0x33, 0x1, 0x01, { int64_t res = (int64_t)(int32_t)cpu.regs[rs1] * (int64_t)(int32_t)cpu.regs[rs2]; cpu.regs[rd] = res >> 32; })
 RV_INSTR_DEF(MULHSU, 0x33, 0x2, 0x01, { int64_t res = (int64_t)(int32_t)cpu.regs[rs1] * (int64_t)cpu.regs[rs2]; cpu.regs[rd] = res >> 32; })
 RV_INSTR_DEF(MULHU,  0x33, 0x3, 0x01, { uint64_t res = (uint64_t)cpu.regs[rs1] * (uint64_t)cpu.regs[rs2]; cpu.regs[rd] = res >> 32; })

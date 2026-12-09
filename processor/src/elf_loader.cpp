@@ -86,6 +86,85 @@ bool load_elf(CPU& cpu, const std::string& filepath, int argc, char* argv[]) {
         }
     }
 
+        // ========================================================================
+    // 3.5. Установка gp (x3) = __global_pointer$
+    // Минимальный crt0 (_start) в тестовых ELF не выставляет gp, но код
+    // скомпилирован с -mcmodel=medlow и обращается к мелким глобалам как
+    // offset(gp). Без этого z_avl падает на `sw zero, -1244(gp)` при gp=0.
+    // psABI: gp = __global_pointer$ (линкер уже сделал его = .sdata + 0x800).
+    // ========================================================================
+    uint32_t gp_val = 0;
+
+    if (ehdr.e_shoff != 0 && ehdr.e_shnum > 0 &&
+        ehdr.e_shentsize >= sizeof(Elf32_Shdr)) {
+
+        std::vector<Elf32_Shdr> shdrs(ehdr.e_shnum);
+        file.seekg(ehdr.e_shoff);
+        file.read(reinterpret_cast<char*>(shdrs.data()),
+                  (std::streamsize)ehdr.e_shnum * sizeof(Elf32_Shdr));
+
+        // Строковая таблица имён секций (нужна для fallback по .sdata)
+        std::vector<char> shstrtab;
+        if (ehdr.e_shstrndx < ehdr.e_shnum) {
+            const Elf32_Shdr& ss = shdrs[ehdr.e_shstrndx];
+            shstrtab.resize(ss.sh_size);
+            file.seekg(ss.sh_offset);
+            file.read(shstrtab.data(), (std::streamsize)ss.sh_size);
+        }
+
+        // Ищем __global_pointer$ в .symtab / .dynsym
+        for (const Elf32_Shdr& sh : shdrs) {
+            if (sh.sh_type != SHT_SYMTAB && sh.sh_type != SHT_DYNSYM) continue;
+            if (sh.sh_entsize == 0 || sh.sh_link == 0 ||
+                sh.sh_link >= ehdr.e_shnum) continue;
+
+            const Elf32_Shdr& strsh = shdrs[sh.sh_link];
+            std::vector<char> strtab(strsh.sh_size);
+            file.seekg(strsh.sh_offset);
+            file.read(strtab.data(), (std::streamsize)strsh.sh_size);
+
+            size_t nsyms = sh.sh_size / sizeof(Elf32_Sym);
+            std::vector<Elf32_Sym> syms(nsyms);
+            file.seekg(sh.sh_offset);
+            file.read(reinterpret_cast<char*>(syms.data()),
+                      (std::streamsize)(nsyms * sizeof(Elf32_Sym)));
+
+            for (const Elf32_Sym& sym : syms) {
+                if (sym.st_name == 0) continue;
+                if (sym.st_shndx == SHN_UNDEF) continue;
+                if (sym.st_name >= strtab.size()) continue;
+                if (std::strcmp(strtab.data() + sym.st_name,
+                                "__global_pointer$") == 0) {
+                    gp_val = sym.st_value;
+                    break;
+                }
+            }
+            if (gp_val != 0) break;
+        }
+
+        // Fallback для stripped-ELF: __global_pointer$ ≈ .sdata + 0x800
+        if (gp_val == 0 && !shstrtab.empty()) {
+            for (const Elf32_Shdr& sh : shdrs) {
+                if (sh.sh_name >= shstrtab.size()) continue;
+                const char* nm = shstrtab.data() + sh.sh_name;
+                if (std::strcmp(nm, ".sdata") == 0 ||
+                    std::strcmp(nm, ".sbss")  == 0) {
+                    gp_val = sh.sh_addr + 0x800;
+                    break;
+                }
+            }
+        }
+    }
+
+    if (gp_val != 0) {
+        cpu.regs[3] = gp_val;
+        // std::cout << "gp (x3): 0x" << std::hex << gp_val << std::dec
+        //           << " (__global_pointer$)\n";
+    } else {
+        // std::cerr << "[WARN] __global_pointer$ not found; gp (x3) left = 0\n";
+    }
+    // ========================================================================
+
     // 4. Инициализация стека и аргументов (RISC-V ABI)
     // Начинаем с самого верха памяти и движемся вниз
     uint32_t stack_top = cpu.mem.size();
