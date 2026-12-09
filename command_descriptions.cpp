@@ -1,9 +1,24 @@
-
 #define DONTCARE 0xFF
 #define RV_INSTR_DEF(NAME, OPCODE, FUNCT3, FUNCT7, ACTION) \
     if (!executed && opcode == (OPCODE) && \
         ((FUNCT3) == DONTCARE || funct3 == (FUNCT3)) && \
         ((FUNCT7) == DONTCARE || funct7 == (FUNCT7))) { \
+        ACTION; \
+        executed = true; \
+    }
+
+//   Checks RS2 field
+//   CLZ/CTZ/CPOP/SEXT.B/SEXT.H (funct7=0x30, funct3=1, rs2=0/1/2/4/5)
+//   ZEXT.H (funct7=0x04, funct3=4, rs2=0)
+//   FCVT.W.S / FCVT.WU.S (funct7=0x60, rs2=0/1)
+//   FCVT.S.W / FCVT.S.WU (funct7=0x68, rs2=0/1)
+//   FMV.X.W  / FCLASS.S  (funct7=0x70, rs2=0/1)
+//   FMV.W.X  (funct7=0x78, rs2=0)
+#define RV_INSTR_DEF_RS2(NAME, OPCODE, FUNCT3, FUNCT7, RS2, ACTION) \
+    if (!executed && opcode == (OPCODE) && \
+        ((FUNCT3) == DONTCARE || funct3 == (FUNCT3)) && \
+        ((FUNCT7) == DONTCARE || funct7 == (FUNCT7)) && \
+        ((RS2)    == DONTCARE || rs2 == (RS2))) { \
         ACTION; \
         executed = true; \
     }
@@ -78,12 +93,37 @@ RV_INSTR_DEF(REMU,   0x33, 0x7, 0x01, cpu.regs[rd] = cpu.regs[rs2] == 0 ? cpu.re
 // ============================================================================
 RV_INSTR_DEF(FLW, 0x07, 0x2, DONTCARE, { uint32_t addr = cpu.regs[rs1] + RV_IMM_I(instr); cpu.fregs[rd] = *(uint32_t*)&cpu.mem[addr]; })
 RV_INSTR_DEF(FSW, 0x27, 0x2, DONTCARE, { uint32_t addr = cpu.regs[rs1] + RV_IMM_S(instr); *(uint32_t*)&cpu.mem[addr] = cpu.fregs[rs2]; })
-RV_INSTR_DEF(FADD_S,  0x53, 0x0, 0x00, { float a = *(float*)&cpu.fregs[rs1]; float b = *(float*)&cpu.fregs[rs2]; float res = a + b; cpu.fregs[rd] = *(uint32_t*)&res; })
-RV_INSTR_DEF(FSUB_S,  0x53, 0x0, 0x04, { float a = *(float*)&cpu.fregs[rs1]; float b = *(float*)&cpu.fregs[rs2]; float res = a - b; cpu.fregs[rd] = *(uint32_t*)&res; })
-RV_INSTR_DEF(FMUL_S,  0x53, 0x0, 0x08, { float a = *(float*)&cpu.fregs[rs1]; float b = *(float*)&cpu.fregs[rs2]; float res = a * b; cpu.fregs[rd] = *(uint32_t*)&res; })
-RV_INSTR_DEF(FDIV_S,  0x53, 0x0, 0x0C, { float a = *(float*)&cpu.fregs[rs1]; float b = *(float*)&cpu.fregs[rs2]; float res = a / b; cpu.fregs[rd] = *(uint32_t*)&res; })
-RV_INSTR_DEF(FCVT_W_S, 0x53, 0x0, 0x60, cpu.regs[rd] = (int32_t)*(float*)&cpu.fregs[rs1])
-RV_INSTR_DEF(FCVT_S_W, 0x53, 0x0, 0x68, { float res = (float)(int32_t)cpu.regs[rs1]; cpu.fregs[rd] = *(uint32_t*)&res; })
+
+RV_INSTR_DEF(FADD_S, 0x53, DONTCARE, 0x00, { float a = *(float*)&cpu.fregs[rs1]; float b = *(float*)&cpu.fregs[rs2]; float res = a + b; cpu.fregs[rd] = *(uint32_t*)&res; })
+RV_INSTR_DEF(FSUB_S, 0x53, DONTCARE, 0x04, { float a = *(float*)&cpu.fregs[rs1]; float b = *(float*)&cpu.fregs[rs2]; float res = a - b; cpu.fregs[rd] = *(uint32_t*)&res; })
+RV_INSTR_DEF(FMUL_S, 0x53, DONTCARE, 0x08, { float a = *(float*)&cpu.fregs[rs1]; float b = *(float*)&cpu.fregs[rs2]; float res = a * b; cpu.fregs[rd] = *(uint32_t*)&res; })
+RV_INSTR_DEF(FDIV_S, 0x53, DONTCARE, 0x0C, { float a = *(float*)&cpu.fregs[rs1]; float b = *(float*)&cpu.fregs[rs2]; float res = a / b; cpu.fregs[rd] = *(uint32_t*)&res; })
+
+// Sign-injection
+RV_INSTR_DEF(FSGNJ_S,  0x53, 0x0, 0x10, cpu.fregs[rd] = (cpu.fregs[rs1] & 0x7FFFFFFF) | ( cpu.fregs[rs2] & 0x80000000))
+RV_INSTR_DEF(FSGNJN_S, 0x53, 0x1, 0x10, cpu.fregs[rd] = (cpu.fregs[rs1] & 0x7FFFFFFF) | (~cpu.fregs[rs2] & 0x80000000))
+RV_INSTR_DEF(FSGNJX_S, 0x53, 0x2, 0x10, cpu.fregs[rd] = cpu.fregs[rs1] ^ (cpu.fregs[rs2] & 0x80000000))
+
+// Min/max
+RV_INSTR_DEF(FMIN_S, 0x53, 0x0, 0x14, { float a = *(float*)&cpu.fregs[rs1]; float b = *(float*)&cpu.fregs[rs2]; float res; if (a != a) res = b; else if (b != b) res = a; else res = (a < b) ? a : b; cpu.fregs[rd] = *(uint32_t*)&res; })
+RV_INSTR_DEF(FMAX_S, 0x53, 0x1, 0x14, { float a = *(float*)&cpu.fregs[rs1]; float b = *(float*)&cpu.fregs[rs2]; float res; if (a != a) res = b; else if (b != b) res = a; else res = (a > b) ? a : b; cpu.fregs[rd] = *(uint32_t*)&res; })
+
+// Compares
+RV_INSTR_DEF(FLE_S, 0x53, 0x0, 0x50, { float a = *(float*)&cpu.fregs[rs1]; float b = *(float*)&cpu.fregs[rs2]; cpu.regs[rd] = (a <= b) ? 1 : 0; })
+RV_INSTR_DEF(FLT_S, 0x53, 0x1, 0x50, { float a = *(float*)&cpu.fregs[rs1]; float b = *(float*)&cpu.fregs[rs2]; cpu.regs[rd] = (a <  b) ? 1 : 0; })
+RV_INSTR_DEF(FEQ_S, 0x53, 0x2, 0x50, { float a = *(float*)&cpu.fregs[rs1]; float b = *(float*)&cpu.fregs[rs2]; cpu.regs[rd] = (a == b) ? 1 : 0; })
+
+// Float -> int (различаются по rs2: 0 = FCVT.W.S, 1 = FCVT.WU.S)
+RV_INSTR_DEF_RS2(FCVT_W_S,  0x53, DONTCARE, 0x60, 0, cpu.regs[rd] = (int32_t)*(float*)&cpu.fregs[rs1])
+RV_INSTR_DEF_RS2(FCVT_WU_S, 0x53, DONTCARE, 0x60, 1, cpu.regs[rd] = (uint32_t)(int64_t)*(float*)&cpu.fregs[rs1])
+
+// FMV.X.W — bit-copy float → int (rs2=0, funct3=0)
+RV_INSTR_DEF_RS2(FMV_X_W, 0x53, 0x0, 0x70, 0, cpu.regs[rd] = cpu.fregs[rs1])
+
+// Int -> float (различаются по rs2: 0 = FCVT.S.W, 1 = FCVT.S.WU)
+RV_INSTR_DEF_RS2(FCVT_S_W,  0x53, DONTCARE, 0x68, 0, { float res = (float)(int32_t)cpu.regs[rs1]; cpu.fregs[rd] = *(uint32_t*)&res; })
+RV_INSTR_DEF_RS2(FCVT_S_WU, 0x53, DONTCARE, 0x68, 1, { float res = (float)cpu.regs[rs1];          cpu.fregs[rd] = *(uint32_t*)&res; })
+RV_INSTR_DEF_RS2(FMV_W_X, 0x53, 0x0, 0x78, 0, cpu.fregs[rd] = cpu.regs[rs1])
 
 // ============================================================================
 // Zbb - Basic Bit-Manipulation
@@ -91,17 +131,43 @@ RV_INSTR_DEF(FCVT_S_W, 0x53, 0x0, 0x68, { float res = (float)(int32_t)cpu.regs[r
 RV_INSTR_DEF(ANDN, 0x33, 0x7, 0x20, cpu.regs[rd] = cpu.regs[rs1] & ~cpu.regs[rs2])
 RV_INSTR_DEF(ORN,  0x33, 0x6, 0x20, cpu.regs[rd] = cpu.regs[rs1] | ~cpu.regs[rs2])
 RV_INSTR_DEF(XNOR, 0x33, 0x4, 0x20, cpu.regs[rd] = ~(cpu.regs[rs1] ^ cpu.regs[rs2]))
-RV_INSTR_DEF(CLZ,  0x13, 0x1, 0x30, cpu.regs[rd] = cpu.regs[rs1] == 0 ? 32 : __builtin_clz(cpu.regs[rs1]))
-RV_INSTR_DEF(CTZ,  0x13, 0x1, 0x31, cpu.regs[rd] = cpu.regs[rs1] == 0 ? 32 : __builtin_ctz(cpu.regs[rs1]))
-RV_INSTR_DEF(CPOP, 0x13, 0x1, 0x32, cpu.regs[rd] = __builtin_popcount(cpu.regs[rs1]))
-RV_INSTR_DEF(ROL,  0x33, 0x1, 0x30, { uint32_t sh = cpu.regs[rs2] & 0x1F; cpu.regs[rd] = sh ? (cpu.regs[rs1] << sh) | (cpu.regs[rs1] >> (32 - sh)) : cpu.regs[rs1]; })
-RV_INSTR_DEF(ROR,  0x33, 0x5, 0x30, { uint32_t sh = cpu.regs[rs2] & 0x1F; cpu.regs[rd] = sh ? (cpu.regs[rs1] >> sh) | (cpu.regs[rs1] << (32 - sh)) : cpu.regs[rs1]; })
-RV_INSTR_DEF(MIN,  0x33, 0x4, 0x01, cpu.regs[rd] = (int32_t)cpu.regs[rs1] < (int32_t)cpu.regs[rs2] ? cpu.regs[rs1] : cpu.regs[rs2])
-RV_INSTR_DEF(MINU, 0x33, 0x5, 0x01, cpu.regs[rd] = cpu.regs[rs1] < cpu.regs[rs2] ? cpu.regs[rs1] : cpu.regs[rs2])
-RV_INSTR_DEF(MAX,  0x33, 0x6, 0x01, cpu.regs[rd] = (int32_t)cpu.regs[rs1] > (int32_t)cpu.regs[rs2] ? cpu.regs[rs1] : cpu.regs[rs2])
-RV_INSTR_DEF(MAXU, 0x33, 0x7, 0x01, cpu.regs[rd] = cpu.regs[rs1] > cpu.regs[rs2] ? cpu.regs[rs1] : cpu.regs[rs2])
 
-// --- System ---
+// CLZ / CTZ / CPOP / SEXT.B / SEXT.H — ВСЕ: opcode=0x33, funct3=0x1, funct7=0x30,
+// различаются полем rs2 (0/1/2/4/5). Идут ДО ROL, у которого rs2 — сдвиг.
+RV_INSTR_DEF_RS2(CLZ,    0x33, 0x1, 0x30, 0, cpu.regs[rd] = cpu.regs[rs1] == 0 ? 32 : (uint32_t)__builtin_clz(cpu.regs[rs1]))
+RV_INSTR_DEF_RS2(CTZ,    0x33, 0x1, 0x30, 1, cpu.regs[rd] = cpu.regs[rs1] == 0 ? 32 : (uint32_t)__builtin_ctz(cpu.regs[rs1]))
+RV_INSTR_DEF_RS2(CPOP,   0x33, 0x1, 0x30, 2, cpu.regs[rd] = (uint32_t)__builtin_popcount(cpu.regs[rs1]))
+RV_INSTR_DEF_RS2(SEXT_B, 0x33, 0x1, 0x30, 4, cpu.regs[rd] = (uint32_t)(int32_t)(int8_t)cpu.regs[rs1])
+RV_INSTR_DEF_RS2(SEXT_H, 0x33, 0x1, 0x30, 5, cpu.regs[rd] = (uint32_t)(int32_t)(int16_t)cpu.regs[rs1])
+
+RV_INSTR_DEF_RS2(CLZ_OPIMM,    0x13, 0x1, 0x30, 0, cpu.regs[rd] = cpu.regs[rs1] == 0 ? 32 : (uint32_t)__builtin_clz(cpu.regs[rs1]))
+RV_INSTR_DEF_RS2(CTZ_OPIMM,    0x13, 0x1, 0x30, 1, cpu.regs[rd] = cpu.regs[rs1] == 0 ? 32 : (uint32_t)__builtin_ctz(cpu.regs[rs1]))
+
+RV_INSTR_DEF_RS2(CPOP_OPIMM,   0x13, 0x1, 0x30, 2, cpu.regs[rd] = (uint32_t)__builtin_popcount(cpu.regs[rs1]))
+
+RV_INSTR_DEF_RS2(SEXT_B_OPIMM, 0x13, 0x1, 0x30, 4, cpu.regs[rd] = (uint32_t)(int32_t)(int8_t)cpu.regs[rs1])
+RV_INSTR_DEF_RS2(SEXT_H_OPIMM, 0x13, 0x1, 0x30, 5, cpu.regs[rd] = (uint32_t)(int32_t)(int16_t)cpu.regs[rs1])
+
+// ROL / ROR (funct7 = 0x30, funct3 = 1 / 5; rs2 — регистр сдвига).
+// Идут после CLZ/CTZ/CPOP/SEXT_* — те забирают rs2 = 0..5 первыми.
+RV_INSTR_DEF(ROL, 0x33, 0x1, 0x30, { uint32_t sh = cpu.regs[rs2] & 0x1F; cpu.regs[rd] = sh ? (cpu.regs[rs1] << sh) | (cpu.regs[rs1] >> (32 - sh)) : cpu.regs[rs1]; })
+RV_INSTR_DEF(ROR, 0x33, 0x5, 0x30, { uint32_t sh = cpu.regs[rs2] & 0x1F; cpu.regs[rd] = sh ? (cpu.regs[rs1] >> sh) | (cpu.regs[rs1] << (32 - sh)) : cpu.regs[rs1]; })
+
+// RORI (imm-вариант): opcode=0x13, funct3=0x5, funct7=0x30, shamt — 5 бит
+RV_INSTR_DEF(RORI, 0x13, 0x5, 0x30, { uint32_t sh = (instr >> 20) & 0x1F; cpu.regs[rd] = sh ? (cpu.regs[rs1] >> sh) | (cpu.regs[rs1] << (32 - sh)) : cpu.regs[rs1]; })
+
+// ZEXT.H (RV32): opcode=0x33, funct3=0x4, funct7=0x04, rs2=0
+RV_INSTR_DEF_RS2(ZEXT_H, 0x33, 0x4, 0x04, 0, cpu.regs[rd] = cpu.regs[rs1] & 0xFFFF)
+
+// MIN / MINU / MAX / MAXU — funct7 = 0x05 (было ошибочно 0x01)
+RV_INSTR_DEF(MIN,  0x33, 0x4, 0x05, cpu.regs[rd] = (int32_t)cpu.regs[rs1] < (int32_t)cpu.regs[rs2] ? cpu.regs[rs1] : cpu.regs[rs2])
+RV_INSTR_DEF(MINU, 0x33, 0x5, 0x05, cpu.regs[rd] = cpu.regs[rs1] < cpu.regs[rs2] ? cpu.regs[rs1] : cpu.regs[rs2])
+RV_INSTR_DEF(MAX,  0x33, 0x6, 0x05, cpu.regs[rd] = (int32_t)cpu.regs[rs1] > (int32_t)cpu.regs[rs2] ? cpu.regs[rs1] : cpu.regs[rs2])
+RV_INSTR_DEF(MAXU, 0x33, 0x7, 0x05, cpu.regs[rd] = cpu.regs[rs1] > cpu.regs[rs2] ? cpu.regs[rs1] : cpu.regs[rs2])
+
+// ============================================================================
+// System
+// ============================================================================
 RV_INSTR_DEF(ECALL, 0x73, 0x0, 0x00,
     if (cpu.regs[17] == 93) { // SYS_exit
         cpu.exit_code = cpu.regs[10];
@@ -114,7 +180,7 @@ RV_INSTR_DEF(ECALL, 0x73, 0x0, 0x00,
             fwrite(&cpu.mem[buf], 1, count, fd == 1 ? stdout : stderr);
         }
         cpu.regs[10] = count;
-    } else if (cpu.regs[17] == 63) { // SYS_read (нужен для test_echo)
+    } else if (cpu.regs[17] == 63) { // SYS_read
         uint32_t fd = cpu.regs[10];
         uint32_t buf = cpu.regs[11];
         uint32_t count = cpu.regs[12];
@@ -132,4 +198,5 @@ RV_INSTR_DEF(EBREAK, 0x73, 0x0, 0x01,
 
 #undef DONTCARE
 #undef RV_INSTR_DEF
+#undef RV_INSTR_DEF_RS2
 #undef BRANCH_COND
