@@ -23,7 +23,7 @@ test: build
 
 # Целевой запуск тестов
 run_tests:
-	make -C riscv-interpreter-task test
+	make -C riscv-interpreter-task test INTERPRETER=../processor/proc.out
 
 # Очистка
 clean:
