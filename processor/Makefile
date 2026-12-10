@@ -7,7 +7,7 @@ CXXFLAGS := -std=c++17 -g3 -O0 -Wall -Wextra -Wpedantic
 
 
 # === Пути и заголовки ===
-INCLUDES := -Iinclude -I../include
+INCLUDES := -Iinclude -I../processor
 LDFLAGS := -lm
 
 # === Целевой файл ===
