@@ -7,7 +7,7 @@ CXXFLAGS := -std=c++17 -g3 -O0 -Wall -Wextra -Wpedantic
 
 
 # === Пути и заголовки ===
-INCLUDES := -Iinclude -I../../Stack/include -I../include
+INCLUDES := -Iinclude -I../include
 LDFLAGS := -lm
 
 # === Целевой файл ===
@@ -16,12 +16,9 @@ TARGET := proc.out
 # === Исходные файлы ===
 # Основные файлы проекта
 SRCS := src/main.cpp src/elf_loader.cpp src/my_processor.cpp
-# Файлы стека #TODO: remove
-STACK_SRCS := ../../Stack/src/my_stack.cpp \
-              ../../Stack/src/my_stack_protection.cpp \
-              ../../Stack/src/my_stack_print.cpp
 
-ALL_SRCS := $(SRCS) $(STACK_SRCS)
+ALL_SRCS := $(SRCS) 
+#$(STACK_SRCS)
 
 # === Объектные файлы (все кладем в папку build/) ===
 # notdir убирает пути, patsubst меняет .cpp на build/%.o
